@@ -12,6 +12,9 @@ Correção deste fork: `applyHandshakeWhatsAppVersion` em `pkg/whatsmeow/service
 `store.SetWAVersion` com a versão atual antes de cada conexão. O log mostra
 `Handshake WhatsApp version: ...` a cada início de cliente.
 
+Base atual: **0.7.3** (whatsmeow `54038813c47f`, que já manda `2.3000.1052556849`) + este patch, que
+usa a versão do WhatsApp Web quando ela for mais nova que a embutida (nunca volta para uma mais antiga).
+
 ## Imagem
 
 Publicada pelo workflow `.github/workflows/publish_lioncrm_image.yml` a cada push no branch `lioncrm`:

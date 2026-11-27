@@ -2667,7 +2667,22 @@ func applyHandshakeWhatsAppVersion(version clientVersion) {
 	}
 	handshakeWhatsAppVersionMu.Lock()
 	defer handshakeWhatsAppVersionMu.Unlock()
-	store.SetWAVersion(store.WAVersionContainer{uint32(version.Major), uint32(version.Minor), uint32(version.Patch)})
+	nova := store.WAVersionContainer{uint32(version.Major), uint32(version.Minor), uint32(version.Patch)}
+	// Nunca volta para uma versão MAIS ANTIGA que a embutida na whatsmeow
+	// (busca em cache velho, ou env esquecida depois de atualizar a biblioteca).
+	if versaoMenor(nova, store.GetWAVersion()) {
+		return
+	}
+	store.SetWAVersion(nova)
+}
+
+func versaoMenor(a, b store.WAVersionContainer) bool {
+	for i := range a {
+		if a[i] != b[i] {
+			return a[i] < b[i]
+		}
+	}
+	return false
 }
 
 func fetchWhatsAppWebVersion() (*clientVersion, error) {
