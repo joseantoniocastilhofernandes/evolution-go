@@ -73,6 +73,7 @@ http://localhost:4000
 - `POST /user/check` - Verificar número no WhatsApp
 - `POST /user/avatar` - Obter avatar
 - `GET /user/contacts` - Listar contatos
+- `POST /user/contacts` - Salvar contato na agenda (fork LionCRM)
 - `GET /user/privacy` - Configurações de privacidade
 - `POST /user/privacy` - Atualizar privacidade
 - `POST /user/block` - Bloquear contato

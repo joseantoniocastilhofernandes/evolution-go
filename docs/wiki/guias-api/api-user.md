@@ -378,6 +378,20 @@ curl -X POST http://localhost:4000/user/privacy \
 
 ---
 
+## Salvar Contato (fork LionCRM)
+
+Salva (ou renomeia) um contato na agenda do WhatsApp e pede ao celular para gravar na agenda do aparelho.
+
+**Endpoint**: `POST /user/contacts`
+
+**Body**: `{ "number": "5511999999999", "firstName": "Ana", "lastName": "Souza" }` (`lastName` é opcional)
+
+**Resposta (200)**: `{ "message": "success", "data": { "IsInWhatsapp": true, "JID": "5511999999999@s.whatsapp.net", ... } }`
+
+Número fora do WhatsApp volta 500 com `number ... is not registered on WhatsApp`, como nas rotas de envio.
+
+---
+
 ## Bloqueio de Contatos
 
 ### Bloquear Contato

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	instance_model "github.com/evolution-foundation/evolution-go/pkg/instance/model"
@@ -13,8 +14,11 @@ import (
 	"github.com/evolution-foundation/evolution-go/pkg/utils"
 	whatsmeow_service "github.com/evolution-foundation/evolution-go/pkg/whatsmeow/service"
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/appstate"
+	"go.mau.fi/whatsmeow/proto/waSyncAction"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
 )
 
 type UserService interface {
@@ -22,6 +26,7 @@ type UserService interface {
 	CheckUser(data *CheckUserStruct, instance *instance_model.Instance) (*CheckUserCollection, error)
 	GetAvatar(data *GetAvatarStruct, instance *instance_model.Instance) (*types.ProfilePictureInfo, error)
 	GetContacts(instance *instance_model.Instance) ([]ContactInfo, error)
+	SaveContact(data *SaveContactStruct, instance *instance_model.Instance) (*User, error)
 	GetPrivacy(instance *instance_model.Instance) (types.PrivacySettings, error)
 	SetPrivacy(data *PrivacyStruct, instance *instance_model.Instance) (*types.PrivacySettings, error)
 	BlockContact(data *BlockStruct, instance *instance_model.Instance) (*types.Blocklist, error)
@@ -80,6 +85,12 @@ type CheckUserStruct struct {
 type GetAvatarStruct struct {
 	Number  string `json:"number"`
 	Preview bool   `json:"preview"`
+}
+
+type SaveContactStruct struct {
+	Number    string `json:"number"`
+	FirstName string `json:"firstName"`
+	LastName  string `json:"lastName,omitempty"`
 }
 
 type BlockStruct struct {
@@ -389,6 +400,65 @@ func (u *userService) GetContacts(instance *instance_model.Instance) ([]ContactI
 
 	return contactsArray, nil
 
+}
+
+// SaveContact saves (or renames) a contact in the WhatsApp address book and asks
+// the primary phone to store it in the device address book too.
+func (u *userService) SaveContact(data *SaveContactStruct, instance *instance_model.Instance) (*User, error) {
+	client, err := u.ensureClientConnected(instance.Id)
+	if err != nil {
+		return nil, err
+	}
+
+	// CheckUser resolves the JID WhatsApp really uses (BR numbers may or may not
+	// have the ninth digit) and the LID. formatJid=true enables its raw retry.
+	formatJid := true
+	checked, err := u.CheckUser(&CheckUserStruct{Number: []string{data.Number}, FormatJid: &formatJid}, instance)
+	if err != nil {
+		return nil, err
+	}
+	if checked == nil || len(checked.Users) == 0 {
+		return nil, errors.New("could not check number on WhatsApp")
+	}
+
+	user := checked.Users[0]
+	if !user.IsInWhatsapp {
+		return nil, fmt.Errorf("number %s is not registered on WhatsApp", data.Number)
+	}
+
+	jid, err := types.ParseJID(user.JID)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := client.SendAppState(context.Background(), buildSaveContact(jid, user.LID, data.FirstName, data.LastName)); err != nil {
+		u.loggerWrapper.GetLogger(instance.Id).LogError("[%s] error saving contact: %v", instance.Id, err)
+		return nil, err
+	}
+
+	return &user, nil
+}
+
+// buildSaveContact builds the app state patch for a contact. whatsmeow decodes
+// this action but has no builder for it.
+func buildSaveContact(jid types.JID, lid *string, firstName, lastName string) appstate.PatchInfo {
+	fullName := strings.TrimSpace(firstName + " " + lastName)
+
+	return appstate.PatchInfo{
+		Type: appstate.WAPatchCriticalUnblockLow,
+		Mutations: []appstate.MutationInfo{{
+			Index:   []string{appstate.IndexContact, jid.String()},
+			Version: 2,
+			Value: &waSyncAction.SyncActionValue{
+				ContactAction: &waSyncAction.ContactAction{
+					FullName:                 proto.String(fullName),
+					FirstName:                proto.String(firstName),
+					LidJID:                   lid,
+					SaveOnPrimaryAddressbook: proto.Bool(true),
+				},
+			},
+		}},
+	}
 }
 
 func (u *userService) GetPrivacy(instance *instance_model.Instance) (types.PrivacySettings, error) {
