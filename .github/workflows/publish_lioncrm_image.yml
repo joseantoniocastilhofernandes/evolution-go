@@ -2,7 +2,11 @@ name: Publicar imagem LionCRM (GHCR)
 
 # Gera a imagem própria do Evolution Go usada pelo LionCRM.
 # Roda a cada push no branch `lioncrm` ou manualmente (aba Actions → Run workflow).
+# Em pull request para `lioncrm`, só testa e compila: nada é publicado.
 on:
+  pull_request:
+    branches:
+      - lioncrm
   push:
     branches:
       - lioncrm
@@ -18,6 +22,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Configurar Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Testes do salvar contato
+        run: go test ./pkg/user/...
 
       - name: Ler versão
         id: versao
@@ -45,7 +57,7 @@ jobs:
         with:
           context: .
           platforms: linux/amd64
-          push: true
+          push: ${{ github.event_name != 'pull_request' }}
           # Tags: versão fixa com o commit (use esta no YAML da Hostinger) + atalho da série
           tags: |
             ${{ steps.imagem.outputs.nome }}:${{ steps.versao.outputs.base }}-lioncrm-${{ steps.versao.outputs.commit }}
